@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>P2P Drop</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0a0f;
+      --surface: #14121b;
+      --surface-2: #1c1926;
+      --border: #2a2538;
+      --accent: #7c5cff;
+      --accent-hover: #6a48f5;
+      --accent-muted: #2a2147;
+      --text: #f2f0f7;
+      --text-dim: #8c85a1;
+      --ok: #4ade80;
+      --err: #f87171;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Header */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: calc(12px + env(safe-area-inset-top)) 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+    }
+    .status-dot.ready { background: var(--accent); }
+    .status-dot.connected { background: var(--ok); }
+    .status-dot.error { background: var(--err); }
+
+    .status-text {
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    .pairing {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .my-code-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 96px;
+    }
+    .my-code-box:active { border-color: var(--accent); }
+    .my-code-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; }
+    .my-code-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--accent);
+    }
+
+    .connect-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      justify-content: flex-end;
+    }
+
+    .code-input {
+      width: 100%;
+      max-width: 124px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 10px;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 17px;
+      letter-spacing: 0.18em;
+      text-align: center;
+      outline: none;
+    }
+    .code-input:focus { border-color: var(--accent); }
+
+    /* 12-Pointed Rounded Star Button */
+    .star-btn {
+      position: relative;
+      width: 46px;
+      height: 46px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      flex-shrink: 0;
+      transition: transform 0.12s ease, color 0.12s ease;
+    }
+    .star-btn:active { transform: scale(0.92); color: var(--accent-hover); }
+
+    .star-btn .star-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .star-btn .star-icon {
+      position: relative;
+      z-index: 1;
+      width: 18px;
+      height: 18px;
+      color: #ffffff;
+    }
+
+    /* Quick Actions Strip */
+    .quick-bar {
+      display: flex;
+      gap: 8px;
+      padding: 10px 14px 0;
+    }
+
+    .quick-btn {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .quick-btn:active {
+      background: var(--accent-muted);
+      border-color: var(--accent);
+    }
+
+    /* Feed */
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      padding: 12px 14px;
+    }
+
+    .feed {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      user-select: text;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 13px;
+      line-height: 1.6;
+      padding: 0 16px;
+    }
+
+    .item {
+      max-width: 88%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .item.out {
+      align-self: flex-end;
+      background: var(--surface-2);
+      border-color: #362c54;
+    }
+    .item.in { align-self: flex-start; }
+
+    .item-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .item-text {
+      font-size: 14px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .item-img {
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      object-fit: contain;
+      background: var(--bg);
+    }
+
+    .file-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .file-name { font-size: 13px; font-weight: 600; word-break: break-all; }
+    .file-size { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+    .mini-btn {
+      background: var(--accent-muted);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .mini-btn:active { background: var(--accent); border-color: var(--accent); }
+
+    .progress-bar {
+      height: 4px;
+      background: var(--bg);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.1s linear;
+    }
+
+    /* Composer */
+    .composer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .text-input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      resize: none;
+      max-height: 100px;
+      outline: none;
+      line-height: 1.4;
+    }
+    .text-input:focus { border-color: var(--accent); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 78px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+      max-width: 90vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+  <!-- 12-конечная звезда с закругленными концами -->
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <symbol id="star12" viewBox="0 0 100 100">
+        <polygon
+          points="93,50 81.9,58.5 87.2,71.5 73.3,73.3 71.5,87.2 58.5,81.9 50,93 41.5,81.9 28.5,87.2 26.7,73.3 12.8,71.5 18.1,58.5 7,50 18.1,41.5 12.8,28.5 26.7,26.7 28.5,12.8 41.5,18.1 50,7 58.5,18.1 71.5,12.8 73.3,26.7 87.2,28.5 81.9,41.5"
+          fill="currentColor"
+          stroke="currentColor"
+          stroke-width="6"
+          stroke-linejoin="round"
+        />
+      </symbol>
+    </defs>
+  </svg>
+
+  <header>
+    <div class="header-top">
+      <div class="brand">
+        <span id="statusDot" class="status-dot"></span>
+        <span>P2P DROP</span>
+      </div>
+      <span id="statusText" class="status-text">Запуск...</span>
+    </div>
+
+    <div class="pairing">
+      <div class="my-code-box" id="copyMyCode">
+        <span class="my-code-label">Твой код</span>
+        <span class="my-code-val" id="myCode">----</span>
+      </div>
+
+      <div class="connect-form">
+        <input
+          type="text"
+          id="remoteCode"
+          class="code-input"
+          placeholder="0000"
+          maxlength="4"
+          inputmode="numeric"
+        />
+        <button class="star-btn" id="connectBtn" title="Подключиться">
+          <svg class="star-bg"><use href="#star12"></use></svg>
+          <svg class="star-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="quick-bar">
+    <button class="quick-btn" id="pasteImgBtn">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
+        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+      </svg>
+      <span>Фото из буфера</span>
+    </button>
+  </div>
+
+  <main>
+    <div class="feed" id="feed">
+      <div class="empty-state" id="emptyState">
+        Введи 4-значный код с ПК сверху или введи свой код на ПК.<br><br>
+        Принятые файлы сохраняются в <b>Documents/P2P-Drop</b>.
+      </div>
+    </div>
+  </main>
+
+  <div class="composer">
+    <input type="file" id="fileInput" multiple hidden />
+    <button class="star-btn" id="pickFileBtn" title="Выбрать файлы">
+      <svg class="star-bg"><use href="#star12"></use></svg>
+      <svg class="star-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+        <path d="M12 5v14"/><path d="M5 12h14"/>
+      </svg>
+    </button>
+
+    <textarea
+      id="textInput"
+      class="text-input"
+      rows="1"
+      placeholder="Текст или вставка фото..."
+    ></textarea>
+
+    <button class="star-btn" id="sendTextBtn" title="Отправить">
+      <svg class="star-bg"><use href="#star12"></use></svg>
+      <svg class="star-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const PREFIX = 'p2p-drop-v1-';
+    const CHUNK_SIZE = 64 * 1024;
+
+    let peer = null;
+    let conn = null;
+    let myFourDigit = '';
+    const incomingFiles = {};
+
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const myCodeEl = document.getElementById('myCode');
+    const remoteCodeEl = document.getElementById('remoteCode');
+    const connectBtn = document.getElementById('connectBtn');
+    const fileInput = document.getElementById('fileInput');
+    const pickFileBtn = document.getElementById('pickFileBtn');
+    const pasteImgBtn = document.getElementById('pasteImgBtn');
+    const feed = document.getElementById('feed');
+    const emptyState = document.getElementById('emptyState');
+    const textInput = document.getElementById('textInput');
+    const sendTextBtn = document.getElementById('sendTextBtn');
+    const toastEl = document.getElementById('toast');
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastEl._t);
+      toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 2400);
+    }
+
+    function setStatus(state, text) {
+      statusDot.className = 'status-dot ' + state;
+      statusText.textContent = text;
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' Б';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' КБ';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' МБ';
+    }
+
+    function clearEmpty() {
+      if (emptyState && emptyState.parentNode) emptyState.remove();
+    }
+
+    function genCode() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    function initPeer() {
+      myFourDigit = genCode();
+      peer = new Peer(PREFIX + myFourDigit);
+
+      peer.on('open', () => {
+        myCodeEl.textContent = myFourDigit;
+        setStatus('ready', 'Жду подключения');
+      });
+
+      peer.on('connection', (connection) => {
+        setupConnection(connection);
+      });
+
+      peer.on('error', (err) => {
+        if (err.type === 'unavailable-id') {
+          peer.destroy();
+          initPeer();
+        } else {
+          setStatus('error', 'Ошибка: ' + err.type);
+          showToast('Ошибка сети (' + err.type + ')');
+        }
+      });
+    }
+
+    function setupConnection(connection) {
+      if (conn && conn.open) conn.close();
+      conn = connection;
+
+      conn.on('open', () => {
+        const remote = conn.peer.replace(PREFIX, '');
+        setStatus('connected', 'Подключено: ' + remote);
+        showToast('Подключено к ' + remote);
+      });
+
+      conn.on('data', handleIncomingData);
+
+      conn.on('close', () => {
+        setStatus('ready', 'Отключено');
+        showToast('Соединение закрыто');
+        conn = null;
+      });
+    }
+
+    connectBtn.addEventListener('click', () => {
+      const code = remoteCodeEl.value.trim();
+      if (!/^\d{4}$/.test(code)) return showToast('Введи ровно 4 цифры');
+      if (code === myFourDigit) return showToast('Это твой код');
+      remoteCodeEl.blur();
+      setStatus('ready', 'Подключаюсь...');
+      const connection = peer.connect(PREFIX + code, { reliable: true });
+      setupConnection(connection);
+    });
+
+    document.getElementById('copyMyCode').addEventListener('click', () => {
+      if (!myFourDigit) return;
+      navigator.clipboard?.writeText(myFourDigit);
+      showToast('Код ' + myFourDigit + ' скопирован');
+    });
+
+    // Текст
+    function sendText() {
+      const text = textInput.value.trim();
+      if (!text) return;
+      if (!conn || !conn.open) return showToast('Сначала подключи ПК');
+
+      conn.send({ type: 'text', content: text });
+      addTextCard(text, 'out');
+      textInput.value = '';
+    }
+
+    sendTextBtn.addEventListener('click', sendText);
+
+    function addTextCard(text, dir) {
+      clearEmpty();
+      const card = document.createElement('div');
+      card.className = 'item ' + dir;
+
+      const meta = document.createElement('div');
+      meta.className = 'item-meta';
+      meta.innerHTML = `<span>${dir === 'out' ? 'Ты' : 'ПК'}</span>`;
+
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'mini-btn';
+      copyBtn.textContent = 'Копировать';
+      copyBtn.onclick = () => {
+        navigator.clipboard?.writeText(text);
+        showToast('Скопировано');
+      };
+      meta.appendChild(copyBtn);
+
+      const body = document.createElement('div');
+      body.className = 'item-text';
+      body.textContent = text;
+
+      card.append(meta, body);
+      feed.appendChild(card);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    // Сохранение файла в память Android (Capacitor) или браузер
+    async function saveBlobToDevice(blob, fileName) {
+      const fs = window.Capacitor?.Plugins?.Filesystem;
+      if (fs) {
+        try {
+          const base64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          const safeName = fileName.replace(/[\\/:*?"<>|]/g, '_');
+          await fs.writeFile({
+            path: 'P2P-Drop/' + safeName,
+            data: base64,
+            directory: 'DOCUMENTS',
+            recursive: true
+          });
+          showToast('Сохранено в Documents/P2P-Drop');
+        } catch (e) {
+          showToast('Ошибка сохранения: ' + e.message);
+        }
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+      }
+    }
+
+    // Отправка файлов
+    async function sendFile(file) {
+      if (!conn || !conn.open) return showToast('Сначала подключи ПК');
+
+      const id = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+      const isImage = file.type.startsWith('image/');
+      const previewUrl = isImage ? URL.createObjectURL(file) : null;
+      const ui = createFileCard({ name: file.name, size: file.size, dir: 'out', previewUrl });
+
+      conn.send({
+        type: 'file-meta',
+        id,
+        name: file.name,
+        size: file.size,
+        mime: file.type || 'application/octet-stream'
+      });
+
+      let offset = 0;
+      while (offset < file.size) {
+        if (conn.dataChannel && conn.dataChannel.bufferedAmount > 1024 * 1024) {
+          await new Promise((r) => setTimeout(r, 25));
+          continue;
+        }
+        const slice = file.slice(offset, offset + CHUNK_SIZE);
+        const buffer = await slice.arrayBuffer();
+        conn.send({ type: 'file-chunk', id, data: buffer });
+        offset += buffer.byteLength;
+        ui.setProgress(Math.min(100, Math.round((offset / file.size) * 100)));
+      }
+
+      conn.send({ type: 'file-end', id });
+      ui.setDone();
+    }
+
+    function createFileCard({ name, size, dir, previewUrl }) {
+      clearEmpty();
+      const card = document.createElement('div');
+      card.className = 'item ' + dir;
+
+      const meta = document.createElement('div');
+      meta.className = 'item-meta';
+      meta.innerHTML = `<span>${dir === 'out' ? 'Отправка' : 'Прием'}</span><span class="pct">0%</span>`;
+
+      const row = document.createElement('div');
+      row.className = 'file-row';
+      row.innerHTML = `
+        <div>
+          <div class="file-name"></div>
+          <div class="file-size">${formatSize(size)}</div>
+        </div>
+      `;
+      row.querySelector('.file-name').textContent = name;
+
+      const bar = document.createElement('div');
+      bar.className = 'progress-bar';
+      const fill = document.createElement('div');
+      fill.className = 'progress-fill';
+      bar.appendChild(fill);
+
+      card.append(meta, row);
+
+      if (previewUrl) {
+        const img = document.createElement('img');
+        img.className = 'item-img';
+        img.src = previewUrl;
+        card.appendChild(img);
+      }
+
+      card.appendChild(bar);
+      feed.appendChild(card);
+      feed.scrollTop = feed.scrollHeight;
+
+      return {
+        setProgress(pct) {
+          fill.style.width = pct + '%';
+          meta.querySelector('.pct').textContent = pct + '%';
+        },
+        setDone(blob, mime) {
+          fill.style.width = '100%';
+          meta.querySelector('.pct').textContent = 'Готово';
+          setTimeout(() => bar.remove(), 400);
+
+          if (blob) {
+            if (mime && mime.startsWith('image/')) {
+              const img = document.createElement('img');
+              img.className = 'item-img';
+              img.src = URL.createObjectURL(blob);
+              card.appendChild(img);
+            }
+            const dl = document.createElement('button');
+            dl.className = 'mini-btn';
+            dl.textContent = 'Сохранить';
+            dl.onclick = () => saveBlobToDevice(blob, name);
+            row.appendChild(dl);
+          }
+        }
+      };
+    }
+
+    function handleIncomingData(data) {
+      if (data.type === 'text') {
+        addTextCard(data.content, 'in');
+      } else if (data.type === 'file-meta') {
+        const ui = createFileCard({ name: data.name, size: data.size, dir: 'in' });
+        incomingFiles[data.id] = { meta: data, chunks: [], received: 0, ui };
+      } else if (data.type === 'file-chunk') {
+        const f = incomingFiles[data.id];
+        if (!f) return;
+        f.chunks.push(data.data);
+        f.received += data.data.byteLength;
+        f.ui.setProgress(Math.min(100, Math.round((f.received / f.meta.size) * 100)));
+      } else if (data.type === 'file-end') {
+        const f = incomingFiles[data.id];
+        if (!f) return;
+        const blob = new Blob(f.chunks, { type: f.meta.mime });
+        f.ui.setDone(blob, f.meta.mime);
+        delete incomingFiles[data.id];
+      }
+    }
+
+    // Выбор файлов
+    pickFileBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      [...e.target.files].forEach(sendFile);
+      fileInput.value = '';
+    });
+
+    // Вставка фото из буфера по кнопке
+    pasteImgBtn.addEventListener('click', async () => {
+      if (!navigator.clipboard?.read) {
+        return showToast('Вставь фото через буфер клавиатуры в поле текста');
+      }
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imgType = item.types.find((t) => t.startsWith('image/'));
+          if (imgType) {
+            const blob = await item.getType(imgType);
+            const ext = imgType.split('/')[1] || 'png';
+            const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '-');
+            sendFile(new File([blob], `clipboard_${stamp}.${ext}`, { type: imgType }));
+            showToast('Фотка из буфера отправлена');
+            return;
+          }
+        }
+        showToast('В буфере нет картинки');
+      } catch {
+        showToast('Вставь фото через буфер клавиатуры в поле текста');
+      }
+    });
+
+    // Вставка фото из буфера клавиатуры прямо в поле ввода
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          e.preventDefault();
+          const rawFile = item.getAsFile();
+          const ext = item.type.split('/')[1] || 'png';
+          const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '-');
+          sendFile(new File([rawFile], `clipboard_${stamp}.${ext}`, { type: item.type }));
+          showToast('Фотка из буфера отправлена');
+          return;
+        }
+      }
+    });
+
+    initPeer();
+  </script>
+</body>
+</html>
