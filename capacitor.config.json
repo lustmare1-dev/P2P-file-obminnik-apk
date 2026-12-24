@@ -1,0 +1,8 @@
+{
+  "appId": "com.p2pdrop.mobile",
+  "appName": "P2P Drop",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0b0a0f"
+  }
+}
